@@ -32,8 +32,8 @@ extensions.configure<ApplicationExtension> {
     ndkVersion = "27.0.12077973"
 
     defaultConfig {
-        // a new id since 10.0.0's own key, so it installs next to the old debug-key mochy and people can still back that one up
-        applicationId = "com.mochy.mochymusic"
+        // Mochy Haxed fork package ID (forked from Mochy Music by realidkroo, https://github.com/realidkroo/mochy-music) so it installs side-by-side with upstream Mochy Music
+        applicationId = "com.mochy.mochyhaxed"
         minSdk = 24
         targetSdk = 37
         versionCode = 88
