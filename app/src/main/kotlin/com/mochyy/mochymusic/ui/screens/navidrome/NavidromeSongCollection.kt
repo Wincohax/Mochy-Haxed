@@ -79,12 +79,16 @@ internal fun NavidromeSongCollection(
     val filtered = filters != SongFilters()
     val deviceFilter = Facet.Availability in filters.choices
     val indexing = page?.more == true && (filterSheet || filtered || q.isNotEmpty() || order != SongOrder.Original || descending)
-    LaunchedEffect(indexing, page, q) {
-        if (indexing && !page.failed && !page.loading) {
-            // Avoid starting a full catalog scan for a transient keystroke.
-            if (q.isNotEmpty()) kotlinx.coroutines.delay(180)
-            more()
+    // Debounce typing once, even if a page finishes while the user types.
+    var queryReady by remember(q) { mutableStateOf(q.isEmpty()) }
+    LaunchedEffect(q) {
+        if (q.isNotEmpty()) {
+            kotlinx.coroutines.delay(180)
+            queryReady = true
         }
+    }
+    LaunchedEffect(indexing, page, queryReady) {
+        if (indexing && queryReady && !page.failed && !page.loading) more()
     }
 
     val results by key(q, filters, order, descending, grid) {
@@ -243,6 +247,6 @@ internal fun NavidromeSongCollection(
                 )
             }
         }
-        if (page?.more == true) item("next") { NextPage(page, more) }
+        if (!indexing && page?.more == true) item("next") { NextPage(page, more) }
     }
 }
