@@ -163,9 +163,13 @@ class Audioscrobbler(
         @Volatile
         var httpClient: okhttp3.OkHttpClient? = null
 
+        // lazy provider keeps okhttp construction off the main thread during App.onCreate
+        @Volatile
+        var httpClientProvider: (() -> okhttp3.OkHttpClient)? = null
+
         private val client by lazy {
             HttpClient(OkHttp) {
-                engine { httpClient?.let { preconfigured = it } }
+                engine { (httpClient ?: httpClientProvider?.invoke())?.let { preconfigured = it } }
                 install(HttpTimeout) {
                     connectTimeoutMillis = 15_000
                     requestTimeoutMillis = 30_000

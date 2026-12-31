@@ -70,8 +70,10 @@ class StorageMover @Inject constructor(
 
     // copied next to where it goes and renamed in one step, so a move cut short never leaves a half folder in use
     private suspend fun copyDownloads(from: File, to: StoragePlace) {
-        val manager = downloadUtil.downloadManager
-        val wasPaused = withContext(Dispatchers.Main) { manager.downloadsPaused.also { manager.pauseDownloads() } }
+        val (manager, wasPaused) = withContext(Dispatchers.Main) {
+            val m = downloadUtil.downloadManager
+            m to m.downloadsPaused.also { m.pauseDownloads() }
+        }
         if (!wasPaused) delay(400)
         var moved = false
         try {

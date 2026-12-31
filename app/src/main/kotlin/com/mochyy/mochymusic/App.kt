@@ -207,22 +207,26 @@ class App : Application(), SingletonImageLoader.Factory {
 
     private fun initializeStaticHooks() {
         com.mochyy.mochymusic.utils.DataSaver.attach(this)
-        com.music.lastfm.Audioscrobbler.httpClient = AppProxy.sharedClient
+        com.music.lastfm.Audioscrobbler.httpClientProvider = { AppProxy.sharedClient }
         CatalogBackend.onPremiumDetected = { isPremium ->
             applicationScope.launch(Dispatchers.IO) {
                 runCatching { dataStore.edit { it[YtAccountIsPremiumKey] = isPremium } }
             }
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(
-                "updates",
-                getString(R.string.update_channel_name),
-                NotificationManager.IMPORTANCE_DEFAULT,
-            ).apply {
-                description = getString(R.string.update_channel_desc)
+            applicationScope.launch(Dispatchers.IO) {
+                com.mochyy.mochymusic.ui.launch.LaunchGate.awaitIntro()
+                runCatching {
+                    val channel = NotificationChannel(
+                        "updates",
+                        getString(R.string.update_channel_name),
+                        NotificationManager.IMPORTANCE_DEFAULT,
+                    ).apply {
+                        description = getString(R.string.update_channel_desc)
+                    }
+                    getSystemService(NotificationManager::class.java)?.createNotificationChannel(channel)
+                }
             }
-            val nm = getSystemService(NotificationManager::class.java)
-            nm.createNotificationChannel(channel)
         }
     }
 

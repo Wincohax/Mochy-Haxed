@@ -83,13 +83,22 @@ internal suspend fun preloadAnimations(context: Context) = withContext(Dispatche
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 if (glass && prefs[EnableProgressiveBlurKey] != false) variableBlurShader
+            }
+        } finally {
+            Trace.endSection()
+        }
+        // Full-screen player shaders are only needed once the player opens; compile them after the intro settles
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            LaunchGate.awaitIntro()
+            Trace.beginSection("Mochy.preloadPlayerShaders")
+            try {
                 sharedWarpShader
                 sharedAmbientShader
                 sharedBloomShader
                 sharedLegacyShader
+            } finally {
+                Trace.endSection()
             }
-        } finally {
-            Trace.endSection()
         }
     } catch (cancelled: CancellationException) {
         throw cancelled

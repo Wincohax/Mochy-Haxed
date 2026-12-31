@@ -130,9 +130,9 @@ data class SyncState(
 class SyncUtils @Inject constructor(
     @ApplicationContext private val context: Context,
     private val database: MusicDatabase,
-    private val scrobbler: Scrobbler,
-    private val serviceSyncEngine: ServiceSyncEngine,
-    private val moduleRegistry: ModuleRegistry,
+    private val scrobbler: dagger.Lazy<Scrobbler>,
+    private val serviceSyncEngine: dagger.Lazy<ServiceSyncEngine>,
+    private val moduleRegistry: dagger.Lazy<ModuleRegistry>,
 ) {
     @EntryPoint
     @InstallIn(SingletonComponent::class)
@@ -214,6 +214,7 @@ class SyncUtils @Inject constructor(
 
     init {
         syncScope.launch {
+            com.mochyy.mochymusic.ui.launch.LaunchGate.awaitIntro()
             val last = runCatching { context.dataStore.get(LastFullSyncKey, 0L) }.getOrDefault(0L)
             if (last > 0L) updateState { copy(lastSyncedAtSec = last) }
         }
@@ -280,7 +281,7 @@ class SyncUtils @Inject constructor(
 
     private suspend fun ensureCatalogReady(): Boolean {
         if (!CatalogBackend.isAvailable.value) {
-            runCatching { moduleRegistry.awaitStartup() }
+            runCatching { moduleRegistry.get().awaitStartup() }
         }
         return CatalogBackend.isAvailable.value
     }
@@ -345,7 +346,7 @@ class SyncUtils @Inject constructor(
     }
 
     fun tryAutoSync() {
-        serviceSyncEngine.syncConnectedInBackground()
+        serviceSyncEngine.get().syncConnectedInBackground()
         syncScope.launch {
             if (!isLoggedIn()) {
                 Timber.d("Skipping auto sync - user not logged in")
@@ -377,7 +378,7 @@ class SyncUtils @Inject constructor(
 
     fun likeSong(s: SongEntity) {
         enqueue(SyncOperation.LikeSong(s))
-        serviceSyncEngine.pushLikeBySongIdIfEnabled(s)
+        serviceSyncEngine.get().pushLikeBySongIdIfEnabled(s)
     }
     fun syncLikedSongs() = enqueue(SyncOperation.LikedSongs)
     fun syncLibrarySongs() = enqueue(SyncOperation.LibrarySongs)
@@ -751,7 +752,7 @@ class SyncUtils @Inject constructor(
     private suspend fun executeLikeSong(s: SongEntity) = withContext(Dispatchers.IO) {
         // before the YouTube check: a love on Last.fm or Libre.fm doesn't need a YouTube account
         val artist = database.song(s.id).firstOrNull()?.artists?.firstOrNull()?.name
-        if (artist != null) scrobbler.love(artist, s.title, s.liked)
+        if (artist != null) scrobbler.get().love(artist, s.title, s.liked)
 
         if (s.isLocal) return@withContext
         if (s.id in excludedFromYouTube()) return@withContext

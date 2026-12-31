@@ -85,15 +85,23 @@ class DownloadUtil
 constructor(
     @ApplicationContext context: Context,
     val database: MusicDatabase,
-    val databaseProvider: DatabaseProvider,
-    @DownloadCache val downloadCache: SimpleCache,
-    private val sourceModules: SourceModules,
-    private val lyricsHelper: LyricsHelper,
+    private val databaseProviderLazy: dagger.Lazy<DatabaseProvider>,
+    @DownloadCache private val downloadCacheLazy: dagger.Lazy<SimpleCache>,
+    private val sourceModulesLazy: dagger.Lazy<SourceModules>,
+    private val lyricsHelperLazy: dagger.Lazy<LyricsHelper>,
 ) {
-    private val connectivityManager = context.getSystemService<ConnectivityManager>()!!
     private val appContext = context.applicationContext
-    private val downloadQuality by enumPreference(context, DownloadQualityKey, DownloadQuality.HIGH)
-    private val ipVersion by enumPreference(context, IpVersionKey, IpVersion.AUTO)
+    private val connectivityManager by lazy { appContext.getSystemService<ConnectivityManager>()!! }
+    val databaseProvider: DatabaseProvider
+        get() = databaseProviderLazy.get()
+    val downloadCache: SimpleCache
+        get() = downloadCacheLazy.get()
+    private val sourceModules: SourceModules
+        get() = sourceModulesLazy.get()
+    private val lyricsHelper: LyricsHelper
+        get() = lyricsHelperLazy.get()
+    private val downloadQuality by enumPreference(appContext, DownloadQualityKey, DownloadQuality.HIGH)
+    private val ipVersion by enumPreference(appContext, IpVersionKey, IpVersion.AUTO)
     /** Each song's stream url and when it stops working (ms since 1970); read on the download threads. */
     private val songUrlCache = java.util.concurrent.ConcurrentHashMap<String, Pair<String, Long>>()
 
@@ -129,7 +137,7 @@ constructor(
     val batch: StateFlow<TransferBatch> = _batch.asStateFlow()
 
     // straight from the network and never through the player's cache, the cached stream is often another format than the download asks for and gluing the two made a song that played a few seconds then went silent
-    private val dataSourceFactory =
+    private val dataSourceFactory by lazy {
         ResolvingDataSource.Factory(
             ModuleStreamFactory.downloads(com.mochyy.mochymusic.link.LanHttpDataSource.Factory(
                 OkHttpDataSource.Factory(
@@ -239,12 +247,12 @@ constructor(
 
                 updatedSong.thumbnailUrl?.let { url ->
                     // disk-only precache so background downloads don't flood coil's ram cache with 1200 px covers
-                    val request = ImageRequest.Builder(context)
+                    val request = ImageRequest.Builder(appContext)
                         .data(url.resize(DownloadedCoverPx, DownloadedCoverPx))
                         .memoryCachePolicy(CachePolicy.DISABLED)
                         .diskCachePolicy(CachePolicy.ENABLED)
                         .build()
-                    SingletonImageLoader.get(context).enqueue(request)
+                    SingletonImageLoader.get(appContext).enqueue(request)
                 }
             }
 
@@ -258,14 +266,16 @@ constructor(
                 .withUri(streamUrl.toUri())
                 .withRequestHeaders(dataSpec.httpRequestHeaders + playbackData.headers)
         }
+    }
 
-    val downloadNotificationHelper =
-        DownloadNotificationHelper(context, ExoDownloadService.CHANNEL_ID)
+    val downloadNotificationHelper: DownloadNotificationHelper by lazy {
+        DownloadNotificationHelper(appContext, ExoDownloadService.CHANNEL_ID)
+    }
 
     @OptIn(DelicateCoroutinesApi::class)
-    val downloadManager: DownloadManager =
+    val downloadManager: DownloadManager by lazy {
         DownloadManager(
-            context,
+            appContext,
             databaseProvider,
             downloadCache,
             dataSourceFactory,
@@ -361,14 +371,17 @@ constructor(
                 }
             )
         }
+    }
 
     init {
-        // load initial download index off the main thread so activity creation skips a full sqlite cursor scan
+        // defer download manager creation and sqlite index scan past launch intro so MainActivity.onCreate stays off disk, threads, and binder ipc before frame 1
         scope.launch(Dispatchers.IO) {
+            com.mochyy.mochymusic.ui.launch.LaunchGate.awaitIntro()
+            val index = kotlinx.coroutines.withContext(Dispatchers.Main) { downloadManager.downloadIndex }
             val result = mutableMapOf<String, Download>()
             val initialStates = mutableMapOf<String, Int>()
             runCatching {
-                downloadManager.downloadIndex.getDownloads().use { cursor ->
+                index.getDownloads().use { cursor ->
                     while (cursor.moveToNext()) {
                         val download = cursor.download
                         result[download.request.id] = download
@@ -400,20 +413,26 @@ constructor(
         }
 
         scope.launch { followBatches() }
-        scope.launch { followAutoDownloads(context) }
+        scope.launch {
+            com.mochyy.mochymusic.ui.launch.LaunchGate.awaitIntro()
+            followAutoDownloads(appContext)
+        }
 
         // offline mode holds downloads where they are rather than failing them and they carry on when it's turned off, only then since resuming whenever offline reads off would undo downloads paused for another reason
         scope.launch {
+            com.mochyy.mochymusic.ui.launch.LaunchGate.awaitIntro()
             var wasOffline = false
-            context.dataStore.data
+            appContext.dataStore.data
                 .map { it[OfflineModeKey] ?: false }
                 .distinctUntilChanged()
                 .collect { offline ->
-                    kotlinx.coroutines.withContext(Dispatchers.Main) {
-                        if (offline) {
-                            downloadManager.pauseDownloads()
-                        } else if (wasOffline) {
-                            downloadManager.resumeDownloads()
+                    if (offline || wasOffline) {
+                        kotlinx.coroutines.withContext(Dispatchers.Main) {
+                            if (offline) {
+                                downloadManager.pauseDownloads()
+                            } else {
+                                downloadManager.resumeDownloads()
+                            }
                         }
                     }
                     wasOffline = offline
