@@ -72,6 +72,8 @@
         <!-- the migration sheet looks for the new mochy, its own app from 10.0.0 on (MoveToNewMochyViewModel) -->
         <package android:name="com.mochy.mochymusic" />
         <package android:name="com.mochy.mochymusic.debug" />
+        <package android:name="com.mochy.mochyhaxed" />
+        <package android:name="com.mochy.mochyhaxed.debug" />
     </queries>
     <application
         android:name=".App"
