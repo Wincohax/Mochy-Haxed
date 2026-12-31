@@ -82,6 +82,7 @@ import com.mochyy.mochymusic.ui.motion.spring
 import com.mochyy.mochymusic.ui.motion.tween
 import com.mochyy.mochymusic.ui.theme.CircleShape
 import com.mochyy.mochymusic.ui.theme.RoundedCornerShape
+import com.mochyy.mochymusic.ui.utils.isTabSwitch
 import com.mochyy.mochymusic.ui.utils.motionEnter
 import com.mochyy.mochymusic.ui.utils.motionExit
 import androidx.navigation.navArgument
@@ -393,7 +394,13 @@ private fun NavGraphBuilder.composable(
     exitTransition = { motionExit { exitTransition?.invoke(this) } },
     // the page behind a cover page has to be there from the first frame of a swipe, so with nothing of its own it comes forward like home does
     popEnterTransition = {
-        motionEnter { popEnterTransition?.invoke(this) ?: coverReturnFrom(targetState.id, initialState.destination.route) }
+        motionEnter {
+            // Let the host choose the tab fade or interactive back motion.
+            if (isTabSwitch(initialState.destination.route, targetState.destination.route)) {
+                CoverRecedeDimRegistry.clear(targetState.id)
+                null
+            } else popEnterTransition?.invoke(this) ?: coverReturnFrom(targetState.id, initialState.destination.route)
+        }
     },
     popExitTransition = { motionExit { popExitTransition?.invoke(this) } },
     // a module's page can stand in for any page here, every route at once (ModuleTakeover)

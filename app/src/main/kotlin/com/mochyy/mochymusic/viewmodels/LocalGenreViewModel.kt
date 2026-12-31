@@ -14,17 +14,18 @@ import com.mochyy.mochymusic.importer.GenreSeparator
 import com.mochyy.mochymusic.utils.ArtistGenres
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 
 @Immutable
@@ -64,24 +65,46 @@ private fun unknownArtists(songs: List<Song>, artistGenres: Map<String, String>)
 private fun songsWithGenres(database: MusicDatabase): Flow<Pair<List<Song>, Map<String, String>>> =
     combine(database.songsForGenres(), ArtistGenres.known.filterNotNull()) { songs, known -> songs to known }
 
+internal fun localGenresFlow(
+    songsFlow: Flow<List<Song>>,
+    knownGenresFlow: Flow<Map<String, String>?>,
+    scope: CoroutineScope,
+    lookUp: suspend (List<String>) -> Unit,
+    started: SharingStarted = SharingStarted.WhileSubscribed(5_000),
+): StateFlow<List<LocalGenre>?> {
+    val lookupTriggered = AtomicBoolean(false)
+    return combine(songsFlow, knownGenresFlow.filterNotNull()) { songs, known -> songs to known }
+        .map { (songs, known) ->
+            if (lookupTriggered.compareAndSet(false, true)) {
+                // Let the list render without waiting for the artist ranking or network lookup.
+                scope.launch(Dispatchers.Default) {
+                    val missing = unknownArtists(songs, known)
+                    if (missing.isNotEmpty()) runCatching { lookUp(missing) }
+                }
+            }
+            groupByGenre(songs, known)
+        }
+        .flowOn(Dispatchers.Default)
+        .stateIn(scope, started, null)
+}
+
 @HiltViewModel
 class LocalGenresViewModel @Inject constructor(
     @ApplicationContext context: Context,
     database: MusicDatabase,
 ) : ViewModel() {
     // null while it's first read; nothing is read while the tab isn't open
-    val genres: StateFlow<List<LocalGenre>?> = songsWithGenres(database)
-        .map { (songs, known) -> groupByGenre(songs, known) }
-        .flowOn(Dispatchers.Default)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    val genres: StateFlow<List<LocalGenre>?> = localGenresFlow(
+        songsFlow = database.songsForGenres(),
+        knownGenresFlow = ArtistGenres.known,
+        scope = viewModelScope,
+        lookUp = { missing -> ArtistGenres.lookUp(context, missing) },
+    )
 
     init {
         // a few new artists per visit, the same gentle pace stats keeps; the list fills in as answers come back
         viewModelScope.launch(Dispatchers.Default) {
-            val known = ArtistGenres.load(context)
-            val songs = database.songsForGenres().first()
-            val missing = unknownArtists(songs, known)
-            if (missing.isNotEmpty()) runCatching { ArtistGenres.lookUp(context, missing) }
+            ArtistGenres.load(context)
         }
     }
 }

@@ -100,8 +100,6 @@ import com.mochyy.mochymusic.ui.component.glassRoot
 import com.mochyy.mochymusic.ui.screens.library.openLibraryItem
 import com.mochyy.mochymusic.ui.screens.profiles.rememberProfilePopupAnchor
 import com.mochyy.mochymusic.utils.rememberPreference
-import com.mochyy.mochymusic.viewmodels.MoodAndGenresViewModel
-import com.mochyy.mochymusic.viewmodels.coverKey
 import com.mochyy.mochymusic.viewmodels.OnlineSearchSuggestionViewModel
 import com.mochyy.mochymusic.viewmodels.SearchSuggestionViewState
 import com.mochyy.mochymusic.viewmodels.withoutLibraryRepeats
@@ -135,7 +133,6 @@ fun SearchScreen(
             SearchBrowseContent(
                 listState = rememberLazyListState(),
                 navController = navController,
-                columns = 3,
                 topPadding = WindowInsets.stableStatusBars.asPaddingValues().calculateTopPadding() + SearchTopClearance,
             )
         }
@@ -148,8 +145,6 @@ fun SearchScreen(
     val keyboardController = LocalSoftwareKeyboardController.current
     val playerConnection = LocalPlayerConnection.current
     val pauseSearchHistory by rememberPreference(PauseSearchHistoryKey, defaultValue = false)
-    val offlineMode by rememberPreference(com.mochyy.mochymusic.constants.OfflineModeKey, defaultValue = false)
-    val catalogAvailable by com.mochyy.mochymusic.backend.CatalogBackend.isAvailable.collectAsState()
     // the app graph's search stack decides who search opens on; a sign in or out can change it too
     val routePlan by com.mochyy.mochymusic.modules.graph.AppRoutes.plan.collectAsState()
     val svcVersion by com.mochyy.mochymusic.backend.ServiceIntegrationBackend.stateVersion.collectAsState()
@@ -157,8 +152,6 @@ fun SearchScreen(
         com.mochyy.mochymusic.viewmodels.ServiceHomeProvider.activeSearchModule()?.info?.name
     }
     // nothing in the search stack can answer (unplugged, emptied, or no catalog and no service): search stays on your library
-    val modules = playerConnection?.service?.sourceModules
-    val sourceEntries = modules?.entries?.collectAsState()?.value
     val providers = emptyList<Pair<String, String>>()
     var preferred by rememberSaveable { mutableStateOf<String?>(null) }
     val selected = providers.firstOrNull { it.first == preferred }
@@ -296,7 +289,6 @@ fun SearchScreen(
                     SearchBrowseContent(
                         listState = browseListState,
                         navController = navController,
-                        activeServiceName = activeServiceName,
                     )
                 }
             }
@@ -464,11 +456,7 @@ fun SearchScreen(
 private fun SearchBrowseContent(
     listState: LazyListState,
     navController: NavController,
-    viewModel: MoodAndGenresViewModel = hiltViewModel(),
-    // tiles in a row: two upright, three in the wider pane on its side
-    columns: Int = 2,
     topPadding: Dp = searchTopBarHeight(withTitle = true),
-    activeServiceName: String? = null,
 ) {
     val localGenres by hiltViewModel<com.mochyy.mochymusic.viewmodels.LocalGenresViewModel>().genres.collectAsState()
     val navidromeVm: com.mochyy.mochymusic.viewmodels.NavidromeViewModel = hiltViewModel()
@@ -534,7 +522,6 @@ internal fun SearchActiveContent(
     val database = LocalDatabase.current
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
-    val offlineMode by rememberPreference(com.mochyy.mochymusic.constants.OfflineModeKey, defaultValue = false)
     // while typing, the last letter's rows stay the few frames the phone's own matches take, so the loader doesn't flash on every key
     if (state.forQuery != query && (state.forQuery.isEmpty() || query.isEmpty())) {
         Box(Modifier.fillMaxSize().padding(top = topPadding), contentAlignment = Alignment.TopCenter) { SearchPillLoader() }

@@ -149,6 +149,9 @@ import com.mochyy.mochymusic.module.catalog.WatchEndpoint
 import com.mochyy.mochymusic.R
 import com.mochyy.mochymusic.constants.AppBarHeight
 import com.mochyy.mochymusic.constants.DarkModeKey
+import com.mochyy.mochymusic.ui.utils.isTabSwitch
+import com.mochyy.mochymusic.ui.utils.tabEnter
+import com.mochyy.mochymusic.ui.utils.tabExit
 import com.mochyy.mochymusic.ui.utils.defaultMotionEnter
 import com.mochyy.mochymusic.ui.utils.defaultMotionExit
 import com.mochyy.mochymusic.ui.theme.ForceDarkTheme
@@ -705,6 +708,15 @@ class MainActivity : ComponentActivity() {
                 val bottomInset = with(density) { windowsInsets.getBottom(density).toDp() }
 
                 val navController = rememberNavController()
+                // Read only in the glass draw pass. Navigation drops outgoing entries on completion
+                // or interruption, so even a quick series of switches can't leave the backdrop paused.
+                val visiblePages = navController.visibleEntries.collectAsState()
+                val switchingTabs = remember(visiblePages) {
+                    derivedStateOf {
+                        val pages = visiblePages.value
+                        pages.size > 1 && isTabSwitch(pages.first().destination.route, pages.last().destination.route)
+                    }
+                }
                 SideEffect { this@MainActivity.navController = navController }
 
                 val navigationItems = remember {
@@ -1493,7 +1505,7 @@ class MainActivity : ComponentActivity() {
                                                         !isHiddenChromeRoute(navController.currentDestination?.route) &&
                                                         // keep the same capture through the visible part of the swipe, including a reversed drag
                                                         (!glassState.hasBackdropContent ||
-                                                            (!chromeCapturePaused.value && !this@SharedTransitionLayout.isTransitionActive))
+                                                            (!chromeCapturePaused.value && !switchingTabs.value && !this@SharedTransitionLayout.isTransitionActive))
                                                 },
                                             )
                                             // pages slide while a column of places folds, and the glass over the strip they leave would have nothing to show
@@ -1569,6 +1581,9 @@ class MainActivity : ComponentActivity() {
                                         // each page slides by the tab it belongs to not its own route, so an album open in the library moves like the library when you switch tabs
                                         enterTransition = {
                                             defaultMotionEnter {
+                                                if (isTabSwitch(initialState.destination.route, targetState.destination.route)) {
+                                                    return@defaultMotionEnter tabEnter()
+                                                }
                                                 val stack = navController.currentBackStack.value
                                                 val currentRouteIndex = tabOwnership.indexOf(targetState, stack)
                                                 val previousRouteIndex = tabOwnership.indexOf(initialState, stack)
@@ -1579,6 +1594,9 @@ class MainActivity : ComponentActivity() {
 
                                         exitTransition = {
                                             defaultMotionExit {
+                                                if (isTabSwitch(initialState.destination.route, targetState.destination.route)) {
+                                                    return@defaultMotionExit tabExit()
+                                                }
                                                 val stack = navController.currentBackStack.value
                                                 val currentRouteIndex = tabOwnership.indexOf(initialState, stack)
                                                 val targetRouteIndex = tabOwnership.indexOf(targetState, stack)
@@ -1589,6 +1607,9 @@ class MainActivity : ComponentActivity() {
 
                                         popEnterTransition = {
                                             defaultMotionEnter {
+                                                if (isTabSwitch(initialState.destination.route, targetState.destination.route, swipedBack())) {
+                                                    return@defaultMotionEnter tabEnter()
+                                                }
                                                 val stack = navController.currentBackStack.value
                                                 val currentRouteIndex = tabOwnership.indexOf(targetState, stack)
                                                 val previousRouteIndex = tabOwnership.indexOf(initialState, stack)
@@ -1599,6 +1620,9 @@ class MainActivity : ComponentActivity() {
 
                                         popExitTransition = {
                                             defaultMotionExit {
+                                                if (isTabSwitch(initialState.destination.route, targetState.destination.route, swipedBack())) {
+                                                    return@defaultMotionExit tabExit()
+                                                }
                                                 val stack = navController.currentBackStack.value
                                                 val currentRouteIndex = tabOwnership.indexOf(initialState, stack)
                                                 val targetRouteIndex = tabOwnership.indexOf(targetState, stack)

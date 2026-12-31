@@ -14,6 +14,17 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import com.mochyy.mochymusic.ui.motion.MotionGroup
 import com.mochyy.mochymusic.ui.motion.curved
+import com.mochyy.mochymusic.ui.motion.tween
+import com.mochyy.mochymusic.ui.screens.Screens
+
+// A short opacity transition keeps tab switches out of slide layout and the page warm-up hold.
+// Nested pages, restored detail screens and interactive back gestures keep the full page motion.
+internal fun isTabSwitch(from: String?, to: String?, swiped: Boolean = false): Boolean =
+    !swiped && from != to && Screens.MainScreens.any { it.route == from } && Screens.MainScreens.any { it.route == to }
+
+internal val TabFade by curved(MotionGroup.PAGES) { MotionGroup.PAGES.tween<Float>(112) }
+internal fun tabEnter() = fadeIn(TabFade)
+internal fun tabExit() = fadeOut(TabFade)
 
 // about four frames, what a weak phone needs to turn both pages into the pictures that slide
 private const val HoldNanos = 34_000_000L
