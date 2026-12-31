@@ -721,7 +721,6 @@ fun HomeScreen(
     }
     val homePage by viewModel.homePage.collectAsStateWithLifecycle()
     val userRecommendedSongs by viewModel.userRecommendedSongs.collectAsStateWithLifecycle()
-    val promotedHomeSectionIndex by viewModel.promotedHomeSectionIndex.collectAsStateWithLifecycle()
     val dailyDiscover by viewModel.dailyDiscover.collectAsStateWithLifecycle()
     val similarRecommendations by viewModel.similarRecommendations.collectAsStateWithLifecycle()
     val communityPlaylists by viewModel.communityPlaylists.collectAsStateWithLifecycle()
@@ -730,12 +729,7 @@ fun HomeScreen(
     val recentHistorySongs by viewModel.recentHistorySongs.collectAsStateWithLifecycle()
     val artistListItems by viewModel.artistListItems.collectAsStateWithLifecycle()
     val allTimeHits by viewModel.allTimeHits.collectAsStateWithLifecycle()
-    val liveRow by viewModel.liveRow.collectAsStateWithLifecycle()
-    val musicVideoRow by viewModel.musicVideoRow.collectAsStateWithLifecycle()
-    val feedVideoKinds by viewModel.feedVideoKinds.collectAsStateWithLifecycle()
-    val feedVideoRows by viewModel.feedVideoRows.collectAsStateWithLifecycle()
     val homeCategories by viewModel.homeCategories.collectAsStateWithLifecycle()
-    val activeHomeServiceName by viewModel.activeHomeServiceName.collectAsStateWithLifecycle()
     val navidromeRecentAlbums by viewModel.navidromeRecentAlbums.collectAsStateWithLifecycle()
     val navidromeFrequentAlbums by viewModel.navidromeFrequentAlbums.collectAsStateWithLifecycle()
     val navidromeNewestAlbums by viewModel.navidromeNewestAlbums.collectAsStateWithLifecycle()
@@ -747,7 +741,6 @@ fun HomeScreen(
 
     val isLoading: Boolean by viewModel.isLoading.collectAsStateWithLifecycle()
     val isLoadingMore by viewModel.isLoadingMore.collectAsStateWithLifecycle()
-    val catalogAvailable by com.mochyy.mochymusic.backend.CatalogBackend.isAvailable.collectAsState()
     // keeplistening stays null until the first local load lands, and right after a launch home shows its bones through the intro and reveals its content after
     val launchHold = rememberLaunchHold()
     ReportLaunchHomeComposed()
@@ -1190,6 +1183,14 @@ fun HomeScreen(
             applyHomeLayout(list, homeSectionOrder, homeHiddenSections)
         }
     }
+
+    // The offline layout has no video shelves. Don't start their background flows on every return.
+    val hasVideoShelves by remember {
+        derivedStateOf { homeSections.any { it == HomeSection.LiveShows || it == HomeSection.MusicVideos || it is HomeSection.HomePageSection } }
+    }
+    val liveRow = if (hasVideoShelves) viewModel.liveRow.collectAsStateWithLifecycle().value else null
+    val musicVideoRow = if (hasVideoShelves) viewModel.musicVideoRow.collectAsStateWithLifecycle().value else null
+    val feedVideoRows = if (hasVideoShelves) viewModel.feedVideoRows.collectAsStateWithLifecycle().value else emptyMap()
 
     // keep the restored row position on a tab switch, reset only when new picks arrive
     LaunchedEffect(quickPicksLazyGridState) {
