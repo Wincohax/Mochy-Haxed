@@ -742,14 +742,19 @@ fun MorphingCover(
     val currentStage by androidx.compose.runtime.rememberUpdatedState(stage)
     val currentCoverStyle by androidx.compose.runtime.rememberUpdatedState(coverStyle)
 
-    // the backdrop draws its own shared warp, this only tells it whether the warp can run here
-    val warpShader = rememberWarpShader()
+    // the backdrop draws its own shared warp, only initialize it when cover gradient actually renders with artwork
+    val needsCoverWarp = !alternateStyle &&
+        backgroundStyle == PlayerBackgroundStyle.COVER_GRADIENT &&
+        trackInfo.thumbnailUrl != null
+    val warpShader = if (needsCoverWarp) rememberWarpShader() else null
+    val warpClockNeeded = ambientBackdrop || (needsCoverWarp && warpShader != null)
 
     val warpTimeState = remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
     // started and stopped from a flow, read as derived state in composition its flip recomposed all of this in the frist frames of every open, and the new flagship hides the backdrop under its cover
     val backdropHidden = frostedCover && coverBlur && coverStyle == PlayerCoverStyle.EDGE_TO_EDGE
     val appObscured = com.mochyy.mochymusic.LocalAppContentObscured.current
-    LaunchedEffect(editMode, alternateStyle, backdropHidden, fullness) {
+    LaunchedEffect(editMode, alternateStyle, backdropHidden, fullness, warpClockNeeded) {
+        if (!warpClockNeeded) return@LaunchedEffect
         snapshotFlow {
             !alternateStyle && !editMode && !appObscured.value && progressProvider() > 0.02f && lyricsProgressProvider() < 0.6f &&
                 !(backdropHidden && progressProvider() >= 0.999f && lyricsProgressProvider() <= 0.001f && fullness() >= 1f)
