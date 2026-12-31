@@ -185,21 +185,25 @@ private fun alphabetSection(script: IndexScript, folded: String): IndexSection {
 
 private val sectionOrder = compareBy<IndexSection>({ it.script.ordinal }, { it.rank })
 
+private class SortEntry<T>(val item: T, val key: String)
+
 // the items grouped into their sections in index order, a to z then hash then each other script and by title within a section, chinese sections take the first character of their first title as the label so the rail shows a character from the user's own music
 fun <T> indexSections(items: List<T>, nameOf: (T) -> String): List<Pair<IndexSection, List<T>>> {
-    val grouped = items
-        .map { it to indexSectionOf(nameOf(it)) }
-        .groupBy({ it.second }, { it.first })
+    val grouped = items.groupByTo(linkedMapOf<IndexSection, MutableList<T>>()) { indexSectionOf(nameOf(it)) }
     return grouped.entries
         .sortedWith { a, b -> sectionOrder.compare(a.key, b.key) }
         .map { (section, entries) ->
-            val sorted = entries.sortedBy { nameOf(it).trim().lowercase() }
+            if (entries.size > 1) {
+                val keyed = entries.mapTo(ArrayList<SortEntry<T>>(entries.size)) { SortEntry(it, nameOf(it).trim().lowercase()) }
+                keyed.sortBy { it.key }
+                keyed.forEachIndexed { i, entry -> entries[i] = entry.item }
+            }
             val labelled = if (section.script == IndexScript.CHINESE) {
-                section.copy(label = nameOf(sorted.first()).trim().take(1))
+                section.copy(label = nameOf(entries.first()).trim().take(1))
             } else {
                 section
             }
-            labelled to sorted
+            labelled to entries
         }
 }
 
