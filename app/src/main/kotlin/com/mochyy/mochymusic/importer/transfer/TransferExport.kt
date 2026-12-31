@@ -206,8 +206,10 @@ class TransferExporter @Inject constructor(
 
     // downloads keep writing into the download folder, so they wait while it's copied and carry on after
     private suspend fun <T> withDownloadsPaused(block: suspend () -> T): T {
-        val manager = downloadUtil.downloadManager
-        val wasPaused = withContext(Dispatchers.Main) { manager.downloadsPaused.also { manager.pauseDownloads() } }
+        val (manager, wasPaused) = withContext(Dispatchers.Main) {
+            val m = downloadUtil.downloadManager
+            m to m.downloadsPaused.also { m.pauseDownloads() }
+        }
         if (!wasPaused) delay(400)
         try {
             return block()

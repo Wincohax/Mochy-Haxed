@@ -109,7 +109,7 @@ class HomeViewModel @Inject constructor(
     val syncUtils: SyncUtils,
     musicImportService: com.mochyy.mochymusic.importer.MusicImportService,
 ) : ViewModel() {
-    private val homeFeedCache = HomeFeedCache(context)
+    private val homeFeedCache by lazy { HomeFeedCache(context) }
 
     val isRefreshing = MutableStateFlow(false)
     val isLoading = MutableStateFlow(false)
@@ -229,7 +229,7 @@ class HomeViewModel @Inject constructor(
     }
 
     private val recommender = HomeRecommender(database, ::artistPage)
-    private val signals = ListeningSignals(context)
+    private val signals by lazy { ListeningSignals(context) }
 
     val allLocalItems = MutableStateFlow<List<LocalItem>>(emptyList())
     val allYtItems = MutableStateFlow<List<CatalogItem>>(emptyList())

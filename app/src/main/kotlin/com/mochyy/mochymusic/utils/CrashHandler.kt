@@ -64,19 +64,21 @@ class CrashHandler private constructor(
         const val EXTRA_CRASH_LOG = "crash_log"
         const val LAST_CRASH_FILE = "last_crash.txt"
 
-        private val AuthHeaderPattern = Regex(
-            """(?i)(Authorization|Proxy-Authorization|X-Mochy-Auth|X-Mochy-Key)\s*[:=]\s*([^\r\n,]+)""",
-        )
-        private val BearerOrBasicPattern = Regex(
-            """(?i)\b(Bearer|Basic|Token|SAPISIDHASH|DeepL-Auth-Key)\s+[A-Za-z0-9._~+/=-]{6,}""",
-        )
-        private val CookieHeaderPattern = Regex(
-            """(?i)\b(Cookie|Set-Cookie)\s*[:=]\s*([^\r\n]+)""",
-        )
-        private val SensitiveParamPattern = Regex(
-            """(?i)\b(SAPISID|PAPISID|HSID|SSID|APISID|LOGIN_INFO|__Secure-[13]P(?:API)?SID(?:CC)?|sp_dc|access_token|refresh_token|client_secret|code_verifier|api[_-]?key|password|passwd|session_?token|media-user-token)\s*[:=]\s*([^\s;&"',}\r\n]+)""",
-        )
-        private val UrlCredsPattern = Regex("""(https?://)([^:@/\s]+):([^@/\s]+)@""")
+        private val AuthHeaderPattern by lazy {
+            Regex("""(?i)(Authorization|Proxy-Authorization|X-Mochy-Auth|X-Mochy-Key)\s*[:=]\s*([^\r\n,]+)""")
+        }
+        private val BearerOrBasicPattern by lazy {
+            Regex("""(?i)\b(Bearer|Basic|Token|SAPISIDHASH|DeepL-Auth-Key)\s+[A-Za-z0-9._~+/=-]{6,}""")
+        }
+        private val CookieHeaderPattern by lazy {
+            Regex("""(?i)\b(Cookie|Set-Cookie)\s*[:=]\s*([^\r\n]+)""")
+        }
+        private val SensitiveParamPattern by lazy {
+            Regex("""(?i)\b(SAPISID|PAPISID|HSID|SSID|APISID|LOGIN_INFO|__Secure-[13]P(?:API)?SID(?:CC)?|sp_dc|access_token|refresh_token|client_secret|code_verifier|api[_-]?key|password|passwd|session_?token|media-user-token)\s*[:=]\s*([^\s;&"',}\r\n]+)""")
+        }
+        private val UrlCredsPattern by lazy {
+            Regex("""(https?://)([^:@/\s]+):([^@/\s]+)@""")
+        }
 
         /** Scrubs registered secrets and common credential/cookie/token patterns before logs hit disk or logcat. */
         internal fun sanitizeCrashLog(raw: String): String {
