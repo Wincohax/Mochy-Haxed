@@ -840,7 +840,15 @@ class NavidromeModule : SourceModule, ServiceIntegrationModule, LyricsModule, Mo
         return (root["song"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.let(::parseNavidromeSong) }
     }
 
-    suspend fun searchLibrary(query: String, limit: Int = 25, includePlaylists: Boolean = true): NavidromeSearchResults {
+    suspend fun searchLibrary(query: String, limit: Int = 25, includePlaylists: Boolean = true): NavidromeSearchResults =
+        search(query, limit, includePlaylists, includeAlbumsAndArtists = true)
+
+    private suspend fun search(
+        query: String,
+        limit: Int,
+        includePlaylists: Boolean,
+        includeAlbumsAndArtists: Boolean,
+    ): NavidromeSearchResults {
         if (accountState() !is AccountState.SignedIn) return NavidromeSearchResults()
         val clean = query.trim()
         if (clean.isEmpty()) return NavidromeSearchResults()
@@ -850,19 +858,35 @@ class NavidromeModule : SourceModule, ServiceIntegrationModule, LyricsModule, Mo
             mapOf(
                 "query" to clean,
                 "songCount" to count.toString(),
-                "albumCount" to count.coerceAtMost(20).toString(),
-                "artistCount" to count.coerceAtMost(15).toString(),
+                "albumCount" to if (includeAlbumsAndArtists) count.coerceAtMost(20).toString() else "0",
+                "artistCount" to if (includeAlbumsAndArtists) count.coerceAtMost(15).toString() else "0",
             ),
         )
         val root = res.payload?.obj("searchResult3") ?: return NavidromeSearchResults()
         val songs = (root["song"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.let(::parseNavidromeSong) }
-        val albums = (root["album"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.let(::parseNavidromeAlbum) }
-        val artists = (root["artist"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.let(::parseNavidromeArtist) }
+        val albums = if (includeAlbumsAndArtists) {
+            (root["album"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.let(::parseNavidromeAlbum) }
+        } else {
+            emptyList()
+        }
+        val artists = if (includeAlbumsAndArtists) {
+            (root["artist"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.let(::parseNavidromeArtist) }
+        } else {
+            emptyList()
+        }
         val playlists = if (!includePlaylists) emptyList() else allPlaylists(includeStarred = false)
             .filter { !it.isStarredVirtual && it.name.contains(clean, ignoreCase = true) }
             .take(10)
         return NavidromeSearchResults(songs = songs, albums = albums, artists = artists, playlists = playlists)
     }
+
+    suspend fun searchSongs(query: String, limit: Int = 25): List<NavidromeSong> =
+        search(
+            query = query,
+            limit = limit,
+            includePlaylists = false,
+            includeAlbumsAndArtists = false,
+        ).songs
 
     suspend fun setAlbumStarred(albumId: String, starred: Boolean): Boolean {
         if (accountState() !is AccountState.SignedIn || albumId.isBlank()) return false
