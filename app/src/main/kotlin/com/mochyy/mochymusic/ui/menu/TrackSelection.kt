@@ -33,6 +33,9 @@ internal class TrackSelection(
     val count: Int,
 )
 
+// Compare snapshots by identity so Compose never compares large sets or ignores a reorder.
+private class TrackIds(val values: Set<String>)
+
 @Composable
 internal fun rememberTrackSelection(
     nav: NavController,
@@ -45,15 +48,19 @@ internal fun rememberTrackSelection(
     val db = LocalDatabase.current
     val scope = rememberCoroutineScope()
     val account = vm.accountVersion.collectAsState().value
-    val ordered = remember(ids) { ids.distinct() }
     val records = remember(remote) { remote.associateBy { NavidromeModule.songMediaId(it.id) } }
-    var picks by remember(key, account) { mutableStateOf<Set<String>?>(null) }
-    val selected = remember(picks, ordered) { picks?.intersect(ordered.toSet()) }
+    var picks by remember(key, account) { mutableStateOf<TrackIds?>(null) }
+    val visible = if (picks != null) remember(ids) { TrackIds(ids.toSet()) } else null
+    val ordered = visible?.values.orEmpty()
+    val selected = remember(picks, visible) {
+        if (picks === visible) picks?.values
+        else picks?.values?.filterTo(linkedSetOf()) { it in ordered }
+    }
     val done = { picks = null }
     BackHandler(selected != null, onBack = done)
     val toggle: (String) -> Unit = { id ->
-        val current = picks.orEmpty()
-        picks = if (id in current) current - id else current + id
+        val current = picks?.values.orEmpty()
+        picks = TrackIds(if (id in current) current - id else current + id)
     }
     val starOverrides = remember(key, account) { mutableStateMapOf<String, Boolean>() }
     return TrackSelection(
@@ -76,7 +83,7 @@ internal fun rememberTrackSelection(
                 else menu.show { SongMenu(song, navController = nav, onDismiss = menu::dismiss, onSelect = { toggle(id) }) }
             }
         },
-        all = { picks = if (selected?.size == ordered.size) emptySet() else ordered.toSet() },
+        all = { picks = if (selected?.size == ordered.size) TrackIds(emptySet()) else visible },
         done = done,
         actions = {
             val targets = ordered.filter { it in selected.orEmpty() }

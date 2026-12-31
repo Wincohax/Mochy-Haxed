@@ -176,6 +176,7 @@ fun OnlinePlaylistScreen(
             restore = { it.toMutableStateList() }
         )
     ) { mutableStateListOf() }
+    val selectionIndex by rememberSelectionIndex(selection)
     val onExitSelectionMode = {
         inSelectMode = false
         selection.clear()
@@ -260,8 +261,9 @@ fun OnlinePlaylistScreen(
                 },
                 onMore = {
                     menuState.show {
+                        val selectedIds = selectionIndex
                         YouTubeSelectionSongMenu(
-                            songSelection = filteredSongs.filter { it.second.id in selection }.map { it.second },
+                            songSelection = filteredSongs.filter { it.second.id in selectedIds }.map { it.second },
                             onDismiss = menuState::dismiss,
                             clearAction = onExitSelectionMode
                         )
@@ -393,7 +395,7 @@ fun OnlinePlaylistScreen(
                     ),
                     onClick = {
                         if (inSelectMode) {
-                            onCheckedChange(songItem.id !in selection)
+                            onCheckedChange(songItem.id !in selectionIndex)
                         } else if (songItem.id == mediaMetadataState.value?.id) {
                             playerConnection.togglePlayPause()
                         } else {
@@ -410,9 +412,9 @@ fun OnlinePlaylistScreen(
                     },
                     onLongClick = openMenu,
                     onMenuClick = openMenu,
-                    selected = inSelectMode && songItem.id in selection,
+                    selected = inSelectMode && songItem.id in selectionIndex,
                     trailing = if (inSelectMode) {
-                        { PlaylistSelectTick(checked = songItem.id in selection) }
+                        { PlaylistSelectTick(checked = songItem.id in selectionIndex) }
                     } else null,
                 )
             }
