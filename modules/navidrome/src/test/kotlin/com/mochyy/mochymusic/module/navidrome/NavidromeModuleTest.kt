@@ -314,4 +314,65 @@ class NavidromeModuleTest {
         val sent = host.requests.flatMap { url -> Regex("songIdToAdd=([^&]+)").findAll(url).map { it.groupValues[1] } }
         assertEquals((1..124).map { "track-$it" }, sent)
     }
+
+    @Test
+    fun `searchSongs requests zero albums and artists without calling getPlaylists`() = runBlocking {
+        var failSearch = false
+        val host = FakeHost { req ->
+            when {
+                "/rest/ping.view" in req.url -> jsonOk(""""openSubsonic":true""")
+                "/rest/search3.view" in req.url && failSearch -> HttpResponse(503, ByteArray(0))
+                "/rest/search3.view" in req.url -> jsonOk(
+                    """
+                    "searchResult3":{
+                      "song":[{"id":"tr-1","title":"Midnight City","artist":"M83","album":"Hurry Up, We're Dreaming","duration":243}],
+                      "album":[{"id":"al-1","name":"Hurry Up, We're Dreaming","artist":"M83"}],
+                      "artist":[{"id":"ar-1","name":"M83"}]
+                    }
+                    """.trimIndent(),
+                )
+                "/rest/getPlaylists.view" in req.url -> jsonOk(
+                    """
+                    "playlists":{"playlist":[{"id":"pl-1","name":"Midnight Mix","owner":"alice","songCount":5}]}
+                    """.trimIndent(),
+                )
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+        val mod = NavidromeModule().apply { attach(host) }
+        mod.onSignInHeader(
+            ServiceHeaders.NAVIDROME_CREDENTIALS,
+            """{"url":"https://music.example.com","username":"alice","password":"test"}""",
+            "",
+        )
+        assertTrue(mod.verifyAccount() is AccountState.SignedIn)
+
+        host.requests.clear()
+        val songs = mod.searchSongs("Midnight City", limit = 40)
+        assertEquals(listOf("tr-1"), songs.map { it.id })
+        assertEquals(1, host.requests.size)
+        val songReq = host.requests.single()
+        assertTrue("/rest/search3.view" in songReq)
+        assertTrue("songCount=40" in songReq)
+        assertTrue("albumCount=0" in songReq)
+        assertTrue("artistCount=0" in songReq)
+        assertTrue(host.requests.none { "/rest/getPlaylists.view" in it })
+
+        // Normal searchLibrary still fetches albums, artists, and playlists
+        host.requests.clear()
+        val full = mod.searchLibrary("Midnight", limit = 40)
+        assertEquals(1, full.songs.size)
+        assertEquals(1, full.albums.size)
+        assertEquals(1, full.artists.size)
+        assertEquals(1, full.playlists.size)
+        assertEquals(2, host.requests.size)
+        assertTrue("albumCount=20" in host.requests[0] && "artistCount=15" in host.requests[0])
+        assertTrue("/rest/getPlaylists.view" in host.requests[1])
+
+        // Failed search3 returns empty without extra calls
+        failSearch = true
+        host.requests.clear()
+        assertEquals(emptyList<NavidromeSong>(), mod.searchSongs("Midnight City", limit = 40))
+        assertEquals(1, host.requests.size)
+    }
 }

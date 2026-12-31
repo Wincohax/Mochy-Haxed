@@ -274,7 +274,7 @@ class NavidromeLocalSync @Inject constructor(
                                     if (match == null) {
                                         val titleCandidates = searchCache[normTitle] ?: gate.withPermit {
                                             searchCache[normTitle] ?: runCatching {
-                                                nav.searchLibrary(query = searchTitle, limit = 40).songs
+                                                nav.searchSongs(query = searchTitle, limit = 40)
                                             }.getOrDefault(emptyList()).also { searchCache[normTitle] = it }
                                         }
                                         match = NavidromeLocalMatcher.findBestMatch(info, titleCandidates)
@@ -287,7 +287,7 @@ class NavidromeLocalSync @Inject constructor(
                                             val fallbackKey = "$normTitle|${NavidromeLocalMatcher.normalize(primaryArtist)}"
                                             val fallbackCandidates = searchCache[fallbackKey] ?: gate.withPermit {
                                                 searchCache[fallbackKey] ?: runCatching {
-                                                    nav.searchLibrary(query = "$searchTitle $primaryArtist", limit = 40).songs
+                                                    nav.searchSongs(query = "$searchTitle $primaryArtist", limit = 40)
                                                 }.getOrDefault(emptyList()).also { searchCache[fallbackKey] = it }
                                             }
                                             match = NavidromeLocalMatcher.findBestMatch(info, fallbackCandidates)
