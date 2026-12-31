@@ -274,6 +274,7 @@ fun LocalPlaylistScreen(
             restore = { it.toMutableStateList() }
         )
     ) { mutableStateListOf() }
+    val selectionIndex by rememberSelectionIndex(selection)
     val onExitSelectionMode = {
         inSelectMode = false
         selection.clear()
@@ -874,7 +875,7 @@ fun LocalPlaylistScreen(
                         ),
                         onClick = {
                             if (inSelectMode) {
-                                onCheckedChange(!selection.contains(song.map.id))
+                                onCheckedChange(!selectionIndex.contains(song.map.id))
                             } else if (isMixItMode && nextSong != null) {
                                 // Tapping a track in Mix It mode jumps straight into editing its outgoing transition
                                 val existing = transitions[song.song.id to nextSong.song.id]
@@ -900,10 +901,10 @@ fun LocalPlaylistScreen(
                         },
                         onLongClick = openMenu,
                         onMenuClick = openMenu,
-                        selected = inSelectMode && selection.contains(song.map.id),
+                        selected = inSelectMode && selectionIndex.contains(song.map.id),
                         trailing = when {
                             inSelectMode -> {
-                                { PlaylistSelectTick(checked = selection.contains(song.map.id)) }
+                                { PlaylistSelectTick(checked = selectionIndex.contains(song.map.id)) }
                             }
                             // only the handle while reordering or arranging your Mix It DJ order
                             isEditingOrder || (isMixItMode && editable) -> {

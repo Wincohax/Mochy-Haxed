@@ -92,6 +92,7 @@ import com.mochyy.mochymusic.ui.menu.AlbumMenu
 import com.mochyy.mochymusic.ui.menu.SelectionSongMenu
 import com.mochyy.mochymusic.ui.menu.SongMenu
 import com.mochyy.mochymusic.ui.menu.YouTubeAlbumMenu
+import com.mochyy.mochymusic.ui.screens.playlist.rememberSelectionIndex
 import com.mochyy.mochymusic.ui.theme.RoundedCornerShape
 import com.mochyy.mochymusic.ui.utils.backToMain
 import com.mochyy.mochymusic.utils.makeTimeString
@@ -163,6 +164,7 @@ fun AlbumScreen(
             restore = { it.toMutableStateList() }
         )
     ) { mutableStateListOf() }
+    val selectionIndex by rememberSelectionIndex(selection)
     val onExitSelectionMode = {
         inSelectMode = false
         selection.clear()
@@ -255,9 +257,11 @@ fun AlbumScreen(
                     if (selectAll) selection.addAll(shownSongs.map { it.id })
                 },
                 onMore = {
+                    // associateBy keeps the last match, so reverse to keep the first song per ID.
+                    val firstById = filteredSongs.asReversed().associateBy { it.id }
                     menuState.show {
                         SelectionSongMenu(
-                            songSelection = selection.mapNotNull { id -> filteredSongs.find { it.id == id } },
+                            songSelection = selection.mapNotNull { firstById[it] },
                             onDismiss = menuState::dismiss,
                             clearAction = onExitSelectionMode,
                         )
@@ -357,7 +361,7 @@ fun AlbumScreen(
                     ),
                     onClick = {
                         if (inSelectMode) {
-                            onCheckedChange(song.id !in selection)
+                            onCheckedChange(song.id !in selectionIndex)
                         } else if (song.id == mediaMetadataState.value?.id) {
                             playerConnection.togglePlayPause()
                         } else {
@@ -367,7 +371,7 @@ fun AlbumScreen(
                     },
                     onLongClick = openMenu,
                     onMenuClick = openMenu,
-                    selected = inSelectMode && song.id in selection,
+                    selected = inSelectMode && song.id in selectionIndex,
                     liked = song.song.liked,
                     onLikeClick = {
                         val updated = song.song.toggleLike()
@@ -375,7 +379,7 @@ fun AlbumScreen(
                         syncUtils.likeSong(updated)
                     },
                     trailing = if (inSelectMode) {
-                        { PlaylistSelectTick(checked = song.id in selection) }
+                        { PlaylistSelectTick(checked = song.id in selectionIndex) }
                     } else null,
                 )
             }

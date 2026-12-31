@@ -96,6 +96,7 @@ fun TopPlaylistScreen(
             restore = { it.toMutableStateList() }
         )
     ) { mutableStateListOf() }
+    val selectionIndex by rememberSelectionIndex(selection)
     val onExitSelectionMode = {
         inSelectMode = false
         selection.clear()
@@ -214,8 +215,9 @@ fun TopPlaylistScreen(
                 },
                 onMore = {
                     menuState.show {
+                        val selectedIds = selectionIndex
                         SelectionSongMenu(
-                            songSelection = filteredSongs.filter { it.id in selection },
+                            songSelection = filteredSongs.filter { it.id in selectedIds },
                             onDismiss = menuState::dismiss,
                             clearAction = onExitSelectionMode,
                         )
@@ -267,7 +269,7 @@ fun TopPlaylistScreen(
                     ),
                     onClick = {
                         if (inSelectMode) {
-                            onCheckedChange(song.id !in selection)
+                            onCheckedChange(song.id !in selectionIndex)
                         } else if (song.id == mediaMetadata?.id) {
                             playerConnection.togglePlayPause()
                         } else {
@@ -276,9 +278,9 @@ fun TopPlaylistScreen(
                     },
                     onLongClick = openMenu,
                     onMenuClick = openMenu,
-                    selected = inSelectMode && song.id in selection,
+                    selected = inSelectMode && song.id in selectionIndex,
                     trailing = if (inSelectMode) {
-                        { PlaylistSelectTick(checked = song.id in selection) }
+                        { PlaylistSelectTick(checked = song.id in selectionIndex) }
                     } else null,
                 )
             }
